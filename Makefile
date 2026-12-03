@@ -5,7 +5,7 @@
 .PHONY: all \
 	version clean ensure-uv setup sync install upgrade \
 	major minor patch \
-	lint lint-fix start dev watch \
+	lint lint-fix test start dev watch \
 	index-gen check-sources \
 	build-wheel build-exe build-installer build \
     docker-build docker-up docker-down docker-logs \
@@ -112,6 +112,9 @@ lint:
 lint-fix:
 	@$(UV) run ruff check --fix
 	@$(UV) run ruff format
+
+test:
+	$(UV) run python -m unittest discover -s tests -t .
 
 start:
 	$(UV) run python -m lncrawl -ll server

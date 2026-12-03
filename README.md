@@ -318,6 +318,7 @@ make start            # run the server
 make dev              # run with auto-reload (alias: make watch)
 make lint             # pyright + ruff format --check + ruff check
 make lint-fix         # ruff check --fix + ruff format
+make test             # run the unit tests in tests/
 make index-gen        # regenerate the source index and SOURCES.md
 make check-sources    # probe every source base URL over HTTP
 
