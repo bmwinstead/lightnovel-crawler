@@ -203,6 +203,16 @@ class Config(object):
         """Calibre Conversion Settings."""
         return CalibreConfig(self)
 
+    @cached_property
+    def oidc(self):
+        """Single Sign-On (OIDC).
+
+        Sign in with an OpenID Connect provider. OIDC sign-in is on only when the issuer,
+        the client ID and the client secret are all set. An environment variable named
+        `LNCRAWL_OIDC_<SETTING>` (for example `LNCRAWL_OIDC_CLIENT_SECRET`) wins over the value here.
+        """
+        return OidcConfig(self)
+
     # -------------------------------------------------------------- #
 
     def load(self, file: Path | None = None) -> None:
@@ -285,11 +295,23 @@ class _Section(object):
         if not self.section:
             raise ValueError(f"section is not defined for {self}")
 
+    def _env(self, key: str) -> Optional[str]:
+        # LNCRAWL_<SECTION>_<KEY> wins over the file, so a container can set any value.
+        # It is never written to the file, so a secret from the environment stays off disk.
+        return os.getenv(f"LNCRAWL_{self.section}_{key}".upper())
+
     def _get(self, key: str, default: T | Callable[[], Any]) -> T:
-        return self.root.get(self.section, key, default)
+        value = self.root.get(self.section, key, default)
+        raw = self._env(key)
+        if raw is None:
+            return value
+        if isinstance(value, bool):
+            return cast(T, raw.strip().lower() in ("1", "true", "yes", "on"))
+        return _deserialize(raw, type(value))
 
     def _set(self, key: str, value: Any) -> None:
-        self.root.set(self.section, key, value)
+        if self._env(key) is None:
+            self.root.set(self.section, key, value)
 
 
 # ------------------------------------------------------------------ #
@@ -992,6 +1014,156 @@ class ServerConfig(_Section):
     @enable_browse_route.setter
     def enable_browse_route(self, v: bool) -> None:
         self._set("enable_browse_route", v)
+
+
+# ------------------------------------------------------------------ #
+#                             OIDC Section                           #
+# ------------------------------------------------------------------ #
+class OidcConfig(_Section):
+    section = "oidc"
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.issuer and self.client_id and self.client_secret)
+
+    @property
+    def issuer(self) -> str:
+        """Issuer URL.
+
+        The address of the OIDC provider, for example `https://id.example.com`. The app reads
+        `<issuer>/.well-known/openid-configuration` to find the other endpoints. The redirect URI
+        to register at the provider is `<Server Base URL>/api/auth/oidc/callback`.
+        """
+        return self._get("issuer", "").strip().rstrip("/")
+
+    @issuer.setter
+    def issuer(self, v: str) -> None:
+        self._set("issuer", v)
+
+    @property
+    def client_id(self) -> str:
+        """Client ID.
+
+        The client ID that the provider gave to this app.
+        """
+        return self._get("client_id", "").strip()
+
+    @client_id.setter
+    def client_id(self, v: str) -> None:
+        self._set("client_id", v)
+
+    @property
+    def client_secret(self) -> Annotated[str, Sensitive]:
+        """Client Secret.
+
+        The client secret that the provider gave to this app.
+        """
+        return self._get("client_secret", "").strip()
+
+    @client_secret.setter
+    def client_secret(self, v: str) -> None:
+        self._set("client_secret", v)
+
+    @property
+    def scopes(self) -> str:
+        """Scopes.
+
+        The scopes to ask for, separated by spaces. Default is `openid profile email groups`.
+        """
+        return self._get("scopes", "openid profile email groups")
+
+    @scopes.setter
+    def scopes(self, v: str) -> None:
+        self._set("scopes", v)
+
+    @property
+    def button_label(self) -> str:
+        """Button Label.
+
+        The text of the sign-in button on the login page. Default is `Sign in with SSO`.
+        """
+        return self._get("button_label", "Sign in with SSO")
+
+    @button_label.setter
+    def button_label(self, v: str) -> None:
+        self._set("button_label", v)
+
+    @property
+    def name_claim(self) -> str:
+        """Name Claim.
+
+        The claim that holds the display name of the user. Default is `name`.
+        """
+        return self._get("name_claim", "name")
+
+    @name_claim.setter
+    def name_claim(self, v: str) -> None:
+        self._set("name_claim", v)
+
+    @property
+    def email_claim(self) -> str:
+        """Email Claim.
+
+        The claim that holds the email of the user. Default is `email`.
+        """
+        return self._get("email_claim", "email")
+
+    @email_claim.setter
+    def email_claim(self, v: str) -> None:
+        self._set("email_claim", v)
+
+    @property
+    def groups_claim(self) -> str:
+        """Groups Claim.
+
+        The claim that holds the groups of the user. The two group settings below read it.
+        Default is `groups`.
+        """
+        return self._get("groups_claim", "groups")
+
+    @groups_claim.setter
+    def groups_claim(self, v: str) -> None:
+        self._set("groups_claim", v)
+
+    @property
+    def admin_groups(self) -> str:
+        """Admin Groups.
+
+        Groups that give the admin role, separated by commas. All other users get the user
+        role. The app sets the role again at each OIDC sign-in. Empty by default.
+        """
+        return self._get("admin_groups", "")
+
+    @admin_groups.setter
+    def admin_groups(self, v: str) -> None:
+        self._set("admin_groups", v)
+
+    @property
+    def allowed_groups(self) -> str:
+        """Allowed Groups.
+
+        Groups that can sign in, separated by commas. A user in none of these groups cannot
+        sign in with OIDC. Empty (the default) lets in every user that the provider accepts.
+        """
+        return self._get("allowed_groups", "")
+
+    @allowed_groups.setter
+    def allowed_groups(self, v: str) -> None:
+        self._set("allowed_groups", v)
+
+    @property
+    def allow_insecure(self) -> bool:
+        """Allow Private Or HTTP Provider.
+
+        Let the app connect to a provider on a private, loopback or link-local address, or
+        over plain `http`. Turn this on only for a provider inside your own network, for
+        example in the same Kubernetes cluster. Off by default.
+        """
+        return self._get("allow_insecure", False)
+
+    @allow_insecure.setter
+    def allow_insecure(self, v: bool) -> None:
+        self._set("allow_insecure", bool(v))
 
 
 # ------------------------------------------------------------------ #

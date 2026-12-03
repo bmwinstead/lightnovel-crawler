@@ -229,6 +229,50 @@ class UserService:
                 raise ServerErrors.inactive_user
             return user
 
+    def oidc_sign_in(
+        self,
+        subject: str,
+        email: str,
+        name: Optional[str],
+        role: UserRole,
+        email_verified: bool,
+    ) -> User:
+        """Find the user by OIDC subject, then by email, or create one; then set the role."""
+        with ctx.db.session() as sess:
+            user = sess.exec(sq.select(User).where(User.oidc_sub == subject)).first()
+            if not user:
+                same_email = sq.func.lower(sq.col(User.email)) == email.lower()
+                user = sess.exec(sq.select(User).where(same_email)).first()
+                # Link an existing account only by an email the provider verified, and
+                # never move an account that is already linked to another subject.
+                if user and (user.oidc_sub or not email_verified):
+                    raise ServerErrors.oidc_not_allowed.with_extra(
+                        "An account with this email exists and cannot be linked"
+                    )
+                if not user:
+                    user = User(
+                        email=email,
+                        name=name,
+                        password=self._hash(secrets.token_urlsafe(32)),
+                        is_verified=email_verified,
+                        extra=dict(
+                            email_alerts={
+                                NotificationItem.NOVEL_SUCCESS: 1,
+                                NotificationItem.ARTIFACT_SUCCESS: 1,
+                            },
+                        ),
+                    )
+                    sess.add(user)
+                user.oidc_sub = subject
+            if not user.is_active:
+                raise ServerErrors.inactive_user
+            # setup_admin() promotes the configured admin at each start; do not undo it here.
+            if user.email != ctx.config.app.admin_email:
+                user.role = role
+            sess.commit()
+            sess.refresh(user)
+            return user
+
     def create(self, body: CreateRequest) -> User:
         with ctx.db.session() as sess:
             q = sq.select(sq.func.count()).where(User.email == body.email)

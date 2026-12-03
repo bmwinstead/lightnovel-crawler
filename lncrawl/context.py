@@ -80,6 +80,12 @@ class __AppContext__:
         return Sources()
 
     @cached_property
+    def oidc(self):
+        from .services.oidc import OidcService
+
+        return OidcService()
+
+    @cached_property
     def users(self):
         from .services.users import UserService
 

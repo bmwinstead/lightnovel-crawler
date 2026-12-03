@@ -66,3 +66,8 @@ class PutNotificationRequest(BaseModel):
 
 class SendInviteRequest(BaseModel):
     email: EmailStr = Field(description="Recipient email")
+
+
+class OidcConfigResponse(BaseModel):
+    enabled: bool = Field(description="Whether OIDC sign-in is on")
+    button_label: str = Field(description="The text of the OIDC sign-in button")

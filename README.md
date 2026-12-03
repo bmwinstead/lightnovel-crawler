@@ -179,6 +179,69 @@ the chapters that appeared since.
 | [![Crawlers](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/crawlers.png)](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/crawlers.png)                              | [![Requests](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/requests.png)](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/requests.png)                                     |
 | [![Reader](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/reader.png)](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/reader.png)                                    | [![Libraries](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/libraries.png)](https://raw.githubusercontent.com/lncrawl/lightnovel-crawler/master/res/screenshots/libraries.png)                                  |
 
+### Sign in with OIDC
+
+`lncrawl server` can sign users in with any OpenID Connect (OIDC) provider. The login page
+then shows one more button. The email and password form stays, as a recovery path.
+
+1. At the provider, make a confidential client. Set its redirect URI to
+   `<base URL>/api/auth/oidc/callback`.
+2. Set the base URL, the issuer, the client ID and the client secret. OIDC is on only when the
+   last three are all set.
+3. Open the login page and click the button.
+
+Each setting can come from an environment variable named `LNCRAWL_<SECTION>_<KEY>`. The
+variable wins over the config file and the settings page. The app never writes it to the
+config file, so a secret from the environment stays off the disk.
+
+| Setting               | Environment variable          | Default                       | What it does                                                                     |
+| --------------------- | ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------- |
+| `server.base_url`     | `LNCRAWL_SERVER_BASE_URL`     | `http://localhost:8181`       | The public address of the app. The redirect URI comes from it.                   |
+| `oidc.issuer`         | `LNCRAWL_OIDC_ISSUER`         | empty                         | The provider. The app reads `<issuer>/.well-known/openid-configuration`.         |
+| `oidc.client_id`      | `LNCRAWL_OIDC_CLIENT_ID`      | empty                         | The client ID from the provider.                                                 |
+| `oidc.client_secret`  | `LNCRAWL_OIDC_CLIENT_SECRET`  | empty                         | The client secret from the provider.                                             |
+| `oidc.scopes`         | `LNCRAWL_OIDC_SCOPES`         | `openid profile email groups` | The scopes to ask for, separated by spaces.                                      |
+| `oidc.button_label`   | `LNCRAWL_OIDC_BUTTON_LABEL`   | `Sign in with SSO`            | The text of the button.                                                          |
+| `oidc.name_claim`     | `LNCRAWL_OIDC_NAME_CLAIM`     | `name`                        | The claim with the display name.                                                 |
+| `oidc.email_claim`    | `LNCRAWL_OIDC_EMAIL_CLAIM`    | `email`                       | The claim with the email.                                                        |
+| `oidc.groups_claim`   | `LNCRAWL_OIDC_GROUPS_CLAIM`   | `groups`                      | The claim with the groups.                                                       |
+| `oidc.admin_groups`   | `LNCRAWL_OIDC_ADMIN_GROUPS`   | empty                         | Groups, separated by commas, that give the admin role. All others get user.      |
+| `oidc.allowed_groups` | `LNCRAWL_OIDC_ALLOWED_GROUPS` | empty                         | Groups, separated by commas, that can sign in. Empty lets in every user.         |
+| `oidc.allow_insecure` | `LNCRAWL_OIDC_ALLOW_INSECURE` | `false`                       | Allow a provider on plain `http` or on a private, loopback or link-local address. |
+
+How the app finds the account:
+
+- It looks for the provider subject (`sub`) first.
+- Then it links an account with the same email (any letter case). It does this only when the
+  provider sends `email_verified: true`, and only when that account has no other subject.
+- Then it makes a new account.
+- It refuses `email_verified: false`, a deactivated account, and a user outside
+  `allowed_groups`. It sets the role again at each sign-in. The built-in admin keeps its role.
+
+Behind a reverse proxy, set the base URL to the public `https` address. The app builds the
+redirect URI from that setting and never from the request, so proxy headers do not change it.
+The short-lived flow cookie is `Secure` when the base URL uses `https`.
+
+An example for [Pocket ID](https://pocket-id.org). The client in Pocket ID needs the redirect URI
+from step 1:
+
+```bash
+docker run -d --name lncrawl-server \
+  -v ./lncrawl-data:/data -p 8181:8181 \
+  -e LNCRAWL_SERVER_BASE_URL=https://lncrawl.example.com \
+  -e LNCRAWL_OIDC_ISSUER=https://id.example.com \
+  -e LNCRAWL_OIDC_CLIENT_ID=<client id> \
+  -e LNCRAWL_OIDC_CLIENT_SECRET=<client secret> \
+  -e LNCRAWL_OIDC_BUTTON_LABEL="Sign in with Pocket ID" \
+  -e LNCRAWL_OIDC_ADMIN_GROUPS=admins \
+  -e LNCRAWL_OIDC_ALLOWED_GROUPS=admins,family \
+  ghcr.io/lncrawl/lightnovel-crawler -ll server
+```
+
+If the provider name resolves to a private address where the app runs, for example inside a
+Kubernetes cluster, also set `LNCRAWL_OIDC_ALLOW_INSECURE=true`. Without it, the app refuses the
+provider to block server-side request forgery.
+
 ## The command line
 
 ```bash
@@ -318,6 +381,7 @@ make start            # run the server
 make dev              # run with auto-reload (alias: make watch)
 make lint             # pyright + ruff format --check + ruff check
 make lint-fix         # ruff check --fix + ruff format
+make test             # run the unit tests in tests/
 make index-gen        # regenerate the source index and SOURCES.md
 make check-sources    # probe every source base URL over HTTP
 

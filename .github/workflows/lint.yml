@@ -15,6 +15,7 @@ on:
     paths:
       - "lncrawl/**"
       - "sources/**/*.py"
+      - "tests/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/lint.yml"
@@ -24,6 +25,7 @@ on:
     paths:
       - "lncrawl/**"
       - "sources/**/*.py"
+      - "tests/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/lint.yml"
@@ -61,6 +63,9 @@ jobs:
           uv run ruff format --diff --check
           uv run ruff check
           git diff --name-only -- "*.py" | xargs -r pyright
+
+      - name: 🧪 Unit Tests
+        run: uv run python -m unittest discover -s tests -t .
 
       - name: 🏗️ Build Wheel
         run: uv run python -m build --wheel --no-isolation

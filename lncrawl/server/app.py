@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from ..assets.version import get_version
 from ..context import ctx
@@ -16,6 +16,7 @@ from .api.translator import TranslatorDashboard
 from .middleware.staticfiles import CustomStaticFiles, StaticFilesGuard
 
 web_dir = (Path(__file__).parent / "web").absolute()
+oidc_login_js = (Path(__file__).parent / "oidc_login.js").read_text(encoding="utf-8")
 
 
 @asynccontextmanager
@@ -125,6 +126,12 @@ async def serve_web(fallback: str):
         mime_type = "application/octet-stream"
     if mime_type == "text/javascript":
         mime_type = "application/javascript"
+    if target_file == web_dir / "index.html":
+        page = await loop.run_in_executor(None, target_file.read_text, "utf-8")
+        return HTMLResponse(
+            page.replace("</head>", f"<script>{oidc_login_js}</script></head>", 1),
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
     if target_file.name in {"index.html", "sw.js", "registerSW.js"}:
         return FileResponse(
             target_file,

@@ -37,6 +37,13 @@ class User(BaseTable, table=True):
         sa_column_kwargs={"server_default": sa.false()},
         description="Email verification status",
     )
+    oidc_sub: Optional[str] = sa.Field(
+        default=None,
+        unique=True,
+        index=True,
+        exclude=True,
+        description="OIDC subject as `<issuer>|<sub>`",
+    )
 
     @property
     def is_admin(self):

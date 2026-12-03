@@ -53,7 +53,8 @@ every crawler offline, asserts the delegation surface each base class promises, 
 crawler in `sources/_index.json` no longer loads. Run it after anything that touches `core/`,
 `lncrawl/templates/` or a batch of sources.
 
-**No automated test suite** — `test.py` is a scratchpad. Validate with lint, then exercise the
+**Few automated tests** — `make test` runs the stdlib `unittest` suite in `tests/` (today only
+OIDC sign-in); `test.py` is a scratchpad. Validate with lint and tests, then exercise the
 real thing, e.g.:
 
 ```bash
