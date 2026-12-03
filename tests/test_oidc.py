@@ -89,6 +89,11 @@ class OidcDisabledTest(unittest.TestCase):
         resp = self.client.get("/api/auth/oidc/config")
         self.assertEqual(resp.json(), {"enabled": False, "button_label": "Sign in with SSO"})
 
+    def test_web_ui_page_loads_the_button_script(self) -> None:
+        page = self.client.get("/login").text
+        self.assertIn('<div id="root">', page)
+        self.assertIn('fetch("/api/auth/oidc/config")', page)
+
     def test_login_and_callback_return_404(self) -> None:
         for path in ("/api/auth/oidc/login", "/api/auth/oidc/callback?code=x&state=y"):
             resp = self.client.get(path, follow_redirects=False)
