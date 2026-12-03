@@ -125,6 +125,18 @@ class ServerErrors:
         status.HTTP_409_CONFLICT,
         "Email is already verified",
     )
+    oidc_disabled = _se(
+        status.HTTP_404_NOT_FOUND,
+        "OIDC sign-in is not enabled",
+    )
+    oidc_failed = _se(
+        status.HTTP_401_UNAUTHORIZED,
+        "OIDC sign-in failed",
+    )
+    oidc_not_allowed = _se(
+        status.HTTP_403_FORBIDDEN,
+        "This account cannot sign in with OIDC",
+    )
     can_not_delete_self = _se(
         status.HTTP_403_FORBIDDEN,
         "You are not allowed to delete your own account",

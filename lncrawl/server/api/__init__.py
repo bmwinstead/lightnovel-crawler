@@ -13,6 +13,7 @@ from .libraries import router as library
 from .lsp import router as lsp
 from .meta import router as metadata
 from .novels import router as novel
+from .oidc import router as oidc
 from .settings import router as settings
 from .sources import router as sources
 from .users import router as user
@@ -27,6 +28,12 @@ router.include_router(lsp, tags=["LSP"])
 router.include_router(
     auth,
     prefix="/auth",
+    tags=["Auth"],
+)
+
+router.include_router(
+    oidc,
+    prefix="/auth/oidc",
     tags=["Auth"],
 )
 
