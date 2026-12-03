@@ -285,11 +285,23 @@ class _Section(object):
         if not self.section:
             raise ValueError(f"section is not defined for {self}")
 
+    def _env(self, key: str) -> Optional[str]:
+        # LNCRAWL_<SECTION>_<KEY> wins over the file, so a container can set any value.
+        # It is never written to the file, so a secret from the environment stays off disk.
+        return os.getenv(f"LNCRAWL_{self.section}_{key}".upper())
+
     def _get(self, key: str, default: T | Callable[[], Any]) -> T:
-        return self.root.get(self.section, key, default)
+        value = self.root.get(self.section, key, default)
+        raw = self._env(key)
+        if raw is None:
+            return value
+        if isinstance(value, bool):
+            return cast(T, raw.strip().lower() in ("1", "true", "yes", "on"))
+        return _deserialize(raw, type(value))
 
     def _set(self, key: str, value: Any) -> None:
-        self.root.set(self.section, key, value)
+        if self._env(key) is None:
+            self.root.set(self.section, key, value)
 
 
 # ------------------------------------------------------------------ #
