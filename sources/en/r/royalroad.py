@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
+import json
 import logging
 import re
+from typing import Any, List, Optional
 
-from lncrawl.core import Chapter, LegacyCrawler, SearchResult
+from lncrawl.core import Chapter, LegacyCrawler, SearchResult, Volume
 
 logger = logging.getLogger(__name__)
 search_url = "https://www.royalroad.com/fictions/search?keyword=%s"
@@ -50,6 +52,9 @@ class RoyalRoadCrawler(LegacyCrawler):
         ]
         logger.info("Novel tags: %s", self.novel_tags)
 
+        if self._read_author_volumes(soup):
+            return
+
         for a in soup.select("#chapters .chapter-row td:first-child a[href]"):
             chap_id = len(self.chapters) + 1
             self.chapters.append(
@@ -59,6 +64,62 @@ class RoyalRoadCrawler(LegacyCrawler):
                     url=self.absolute_url(a["href"]),
                 )
             )
+
+    @staticmethod
+    def _script_array(soup, name: str) -> Optional[List[Any]]:
+        """Parse the JSON array assigned to `window.<name>` in the page scripts."""
+        pattern = re.compile(rf"window\.{name}\s*=\s*")
+        for script in soup.find_all("script"):
+            text = script.string or ""
+            match = pattern.search(text)
+            if not match:
+                continue
+            try:
+                data, _ = json.JSONDecoder().raw_decode(text, match.end())
+            except ValueError:
+                return None
+            return data if isinstance(data, list) else None
+        return None
+
+    def _read_author_volumes(self, soup) -> bool:
+        """Fill volumes and chapters from the page script. Return False to use the table rows.
+
+        The script lists every chapter, while the table can show only the first few.
+        """
+        raw_volumes = self._script_array(soup, "volumes")
+        raw_chapters = self._script_array(soup, "chapters")
+        if not raw_volumes or not raw_chapters:
+            return False
+
+        try:
+            ordered_volumes = sorted(raw_volumes, key=lambda v: v["order"])
+            volume_ids = {v["id"]: index for index, v in enumerate(ordered_volumes, 1)}
+            volumes = [
+                Volume(id=index, title=v.get("title") or "")
+                for index, v in enumerate(ordered_volumes, 1)
+            ]
+
+            chapters = []
+            volume = 1
+            for index, c in enumerate(sorted(raw_chapters, key=lambda c: c["order"]), 1):
+                # A chapter with no known volume joins the one before it (the first volume
+                # if it is the first chapter), so no chapter is lost.
+                volume = volume_ids.get(c.get("volumeId"), volume)
+                chapters.append(
+                    Chapter(
+                        id=index,
+                        volume=volume,
+                        title=c["title"].strip(),
+                        url=self.absolute_url(c["url"]),
+                    )
+                )
+        except (AttributeError, KeyError, TypeError) as e:
+            logger.warning("Cannot read the volumes from the page script: %r", e)
+            return False
+
+        self.volumes.extend(volumes)
+        self.chapters.extend(chapters)
+        return True
 
     def download_chapter_body(self, chapter):
         soup = self.get_soup(chapter["url"])
